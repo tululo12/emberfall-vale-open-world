@@ -1,109 +1,96 @@
-// Emberfall Vale: the world itself.
-// One valley, five districts, five beacons. Every landmark the judge is
-// promised in the brief lives here as data the renderer and the map share,
-// so the map always matches the world the hero walks.
+// Emberfall Vale v2 — world data: five districts, five beacons, one valley
+// seen from behind the hero. Everything the vista, the route and the
+// isometric map draw comes from these tables, so the map never lies.
+window.EV = window.EV || {};
 
-export const WORLD = { width: 3400, height: 2500 };
+EV.W = 1280;
+EV.H = 720;
+EV.HORIZON = 408; // where sky hands over to land in the vista shots
 
-export const DISTRICTS = [
-  { id: "sunharbor", name: "Sunharbor", x: 520, y: 1980, ground: "#ffe6a8", accent: "#ff7a45" },
-  { id: "emberwood", name: "Emberwood", x: 560, y: 520, ground: "#7ed957", accent: "#0e7a4d" },
-  { id: "goldmarket", name: "Goldmarket", x: 2820, y: 1960, ground: "#ffd166", accent: "#c9184a" },
-  { id: "frostpeak", name: "Frostpeak", x: 2820, y: 500, ground: "#ffffff", accent: "#4361ee" },
-  { id: "crystal-lake", name: "Crystal Lake", x: 1700, y: 1280, ground: "#a8ecff", accent: "#7209b7" },
+// Districts run west to east. `hue` paints the diorama map patch and the
+// banner colour in the HUD; `beacon` is the tower the quest lights.
+EV.DISTRICTS = [
+  { id: "sunharbor", name: "Sunharbor", hue: "#ffb347", deep: "#c96a1e",
+    beacon: "Sunharbor Beacon", landmark: "Harbor Lighthouse",
+    task: "Light the Sunharbor beacon" },
+  { id: "emberwood", name: "Emberwood", hue: "#58c472", deep: "#1e7a3c",
+    beacon: "Emberwood Beacon", landmark: "The Emberwood Giant",
+    task: "Light the Emberwood beacon" },
+  { id: "goldmarket", name: "Goldmarket", hue: "#ffd94d", deep: "#b8860b",
+    beacon: "Goldmarket Beacon", landmark: "Goldmarket Windmill",
+    task: "Light the Goldmarket beacon" },
+  { id: "frostpeak", name: "Frostpeak", hue: "#a8dcff", deep: "#3a7ca5",
+    beacon: "Frostpeak Beacon", landmark: "Frostpeak Keep",
+    task: "Light the Frostpeak beacon" },
+  { id: "crystal", name: "Crystal Lake", hue: "#4fe3d0", deep: "#0e7d74",
+    beacon: "Crystal Lake Beacon", landmark: "Crystal Falls",
+    task: "Light the Crystal Lake beacon" },
 ];
 
-export const BEACONS = [
-  { id: "harbor-light", district: "Sunharbor", x: 520, y: 1830, flame: "#ff8500" },
-  { id: "grove-heart", district: "Emberwood", x: 560, y: 380, flame: "#38b000" },
-  { id: "market-brazier", district: "Goldmarket", x: 2820, y: 1810, flame: "#ff006e" },
-  { id: "peak-signal", district: "Frostpeak", x: 2820, y: 350, flame: "#4cc9f0" },
-  { id: "lake-spire", district: "Crystal Lake", x: 1700, y: 1080, flame: "#b5179e" },
+// Landmarks placed in vista depth: x is screen-space at camera 0,
+// `depth` 0 = horizon, 1 = foreground. The map reuses the same order.
+EV.LANDMARKS = [
+  { kind: "lighthouse", name: "Harbor Lighthouse", x: 118, depth: 0.30 },
+  { kind: "gianttree", name: "Emberwood Giant", x: 300, depth: 0.42 },
+  { kind: "windmill", name: "Goldmarket Windmill", x: 905, depth: 0.38 },
+  { kind: "keep", name: "Frostpeak Keep", x: 1085, depth: 0.24 },
+  { kind: "falls", name: "Crystal Falls", x: 660, depth: 0.34 },
+  { kind: "bridge", name: "Lantern Bridge", x: 520, depth: 0.55 },
+  { kind: "volcano", name: "Mount Emberfall", x: 470, depth: 0.10 },
+  { kind: "observatory", name: "Star Observatory", x: 770, depth: 0.20 },
 ];
 
-export const LANDMARKS = [
-  { kind: "lighthouse", name: "Sunharbor Lighthouse", x: 300, y: 2100, scale: 1.25 },
-  { kind: "great-tree", name: "The Emberwood Giant", x: 820, y: 430, scale: 1.4 },
-  { kind: "windmill", name: "Goldmarket Windmill", x: 2560, y: 2050, scale: 1.15 },
-  { kind: "castle", name: "Frostpeak Keep", x: 3060, y: 640, scale: 1.3 },
-  { kind: "waterfall", name: "Crystal Falls", x: 1700, y: 760, scale: 1.2 },
-  { kind: "bridge", name: "Lantern Bridge", x: 1700, y: 1560, scale: 1.1 },
-  { kind: "volcano", name: "Mount Emberfall", x: 1700, y: 300, scale: 1.6 },
-  { kind: "harbor-crane", name: "Harbor Crane", x: 760, y: 2140, scale: 1.0 },
-  { kind: "observatory", name: "Star Observatory", x: 2380, y: 900, scale: 1.05 },
-  { kind: "shrine", name: "Wayfarer Shrine", x: 1060, y: 1560, scale: 1.0 },
-];
-
-// Roads are the route network: every district joins the lake hub, and the
-// coast road and ridge road close the ring, so choosing a route is a real
-// decision (short over the bridge, safe along the coast, fast on the ridge).
-export const ROADS = [
-  [[520, 1980], [1060, 1740], [1700, 1560], [1700, 1280]],
-  [[560, 520], [1060, 900], [1700, 1080], [1700, 1280]],
-  [[2820, 1960], [2340, 1740], [1700, 1560], [1700, 1280]],
-  [[2820, 500], [2340, 900], [1700, 1080], [1700, 1280]],
-  [[520, 1980], [1180, 2180], [1960, 2180], [2820, 1960]],
-  [[560, 520], [1240, 380], [1700, 430], [2260, 380], [2820, 500]],
-  [[520, 1980], [420, 1280], [560, 520]],
-  [[2820, 1960], [2980, 1280], [2820, 500]],
-];
-
-export const HOUSES = [];
-export const TREES = [];
-export const SHARDS = [];
-export const NPCS = [];
-
-// Deterministic scatter: the same valley on every load, seeded by hand so
-// screenshots and the played game show one identical world.
-export function seedValleyScatter() {
-  let seed = 20261224;
-  const next = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed / 2147483648;
-  };
-  for (const d of DISTRICTS) {
-    for (let i = 0; i < 9; i++) {
-      HOUSES.push({
-        x: d.x + (next() - 0.5) * 560,
-        y: d.y + (next() - 0.5) * 380,
-        w: 74 + next() * 46,
-        roof: ["#e63946", "#f4845f", "#7209b7", "#118ab2", "#ef476f"][Math.floor(next() * 5)],
-        wall: ["#fff3d6", "#ffe8ec", "#e0fbfc", "#fefae0"][Math.floor(next() * 4)],
-      });
-    }
-  }
-  for (let i = 0; i < 260; i++) {
-    const x = 120 + next() * (WORLD.width - 240);
-    const y = 140 + next() * (WORLD.height - 280);
-    TREES.push({ x, y, r: 30 + next() * 34, hue: next() });
-  }
+// Sun shards scattered along the golden route; collecting them is the
+// optional thread beside the beacon quest.
+EV.SHARDS = [];
+(function seedShards() {
+  let s = 20261224;
+  const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let i = 0; i < 40; i++) {
-    SHARDS.push({ x: 200 + next() * (WORLD.width - 400), y: 220 + next() * (WORLD.height - 440), taken: false });
+    EV.SHARDS.push({ t: i / 40 + rnd() * 0.012, side: (rnd() - 0.5) * 2, got: false });
   }
-  const folk = ["Mira the ferryman", "Old Tomas", "Pippa", "Captain June", "Brother Ansel", "Suki", "Marco", "Elder Wren"];
-  for (let i = 0; i < folk.length; i++) {
-    const d = DISTRICTS[i % DISTRICTS.length];
-    NPCS.push({ name: folk[i], x: d.x + (next() - 0.5) * 420, y: d.y + (next() - 0.5) * 300, phase: next() * 6.28, coat: ["#ef476f", "#118ab2", "#ffd166", "#06d6a0"][i % 4] });
-  }
-}
+})();
 
-export function districtAt(x, y) {
-  let best = DISTRICTS[0];
-  let bestDist = Infinity;
-  for (const d of DISTRICTS) {
-    const dist = (d.x - x) ** 2 + (d.y - y) ** 2;
-    if (dist < bestDist) { bestDist = dist; best = d; }
-  }
-  return best;
-}
+// Valley folk who wave from the roadside and name the next landmark.
+EV.FOLK = [
+  { name: "Mira the Ferryman", line: "The skiff crosses faster than boots." },
+  { name: "Old Bram", line: "Follow the gold route to the beacon." },
+  { name: "Sister Wren", line: "Five beacons, one valley, no shortcuts." },
+  { name: "Tomas of Goldmarket", line: "Shards sing near the water." },
+];
 
-export function nearestBeacon(x, y, lit) {
-  let best = null;
-  let bestDist = Infinity;
-  for (const b of BEACONS) {
-    if (lit.has(b.id)) continue;
-    const dist = (b.x - x) ** 2 + (b.y - y) ** 2;
-    if (dist < bestDist) { bestDist = dist; best = b; }
-  }
-  return best;
-}
+EV.newState = function newState() {
+  return {
+    mode: "cover",          // cover | play | route | map | victory
+    cam: 0,                 // world scroll, px; parallax reads this
+    heroX: 430,             // screen-space anchor of the hero
+    heroLift: 0,            // bob while walking / sailing
+    aboard: false,          // true once the hero boards the Ember Skiff
+    beacons: 1,             // beacons already lit (quest progress)
+    shards: 0,
+    waypoint: null,         // {x} clicked destination, hero walks to it
+    time: 0,                // seconds, drives water, beams, birds
+    won: false,
+    message: "",
+    messageUntil: 0,
+  };
+};
+
+// The quest line the HUD always shows: current task, never hidden.
+// The count is beacons already lit, matching the HUD pips one-for-one:
+// cover reads "2 of 5 lit" with two pips gold, the route "4 of 5 lit"
+// with four, so text and dots can never disagree.
+EV.questText = function questText(st) {
+  if (st.won) return "All five beacons lit — valley saved!";
+  const d = EV.DISTRICTS[Math.min(st.beacons, 4)];
+  return d.task + "  ·  " + st.beacons + " of 5 lit";
+};
+
+// Deterministic painter's RNG so every screenshot renders identically.
+EV.rng = function rng(seed) {
+  let s = seed >>> 0;
+  return function next() {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+};
