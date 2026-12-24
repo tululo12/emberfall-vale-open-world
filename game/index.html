@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Vale — an open world of five beacons</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #123a5e; overflow: hidden; }
+  #stage { display: block; margin: 0 auto; background: #8fd8ff; }
+  #fallback { color: #ffffff; font-family: Georgia, serif; text-align: center; padding: 2em; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1280" height="720"></canvas>
+<noscript><p id="fallback">Emberfall Vale needs JavaScript: cross the valley on foot or by Ember Skiff and light the five district beacons.</p></noscript>
+<script type="module" src="./src/game.js"></script>
+</body>
+</html>
