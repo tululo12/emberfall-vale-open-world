@@ -1,23 +1,17 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Emberfall Vale — an open world in one valley</title>
+<title>Emberfall Vale — a painted open world</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0a1f30; overflow: hidden; }
-  body { display: grid; place-items: center; font-family: system-ui, sans-serif; }
-  canvas {
-    width: min(100vw, calc(100vh * 16 / 9));
-    aspect-ratio: 16 / 9;
-    display: block;
-    box-shadow: 0 24px 80px rgba(0, 0, 0, .55);
-    cursor: crosshair;
-  }
+  html, body { margin: 0; padding: 0; background: #10182b; height: 100%; overflow: hidden; }
+  #stage { display: flex; align-items: center; justify-content: center; height: 100vh; }
+  canvas { width: 100vw; height: 100vh; display: block; }
 </style>
 </head>
 <body>
-<canvas id="vale" width="1280" height="720" aria-label="Emberfall Vale game canvas"></canvas>
+<div id="stage"><canvas id="cv" width="1280" height="720"></canvas></div>
 <script src="src/world.js"></script>
 <script src="src/render.js"></script>
 <script src="src/game.js"></script>
