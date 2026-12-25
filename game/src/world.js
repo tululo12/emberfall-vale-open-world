@@ -1,96 +1,127 @@
-// Emberfall Vale v2 — world data: five districts, five beacons, one valley
-// seen from behind the hero. Everything the vista, the route and the
-// isometric map draw comes from these tables, so the map never lies.
-window.EV = window.EV || {};
+'use strict';
+/* Emberfall Vale — world data.
+   One seeded valley shared by the painter, the map and the playable game,
+   so every screenshot shows the same real place the player crosses. */
 
-EV.W = 1280;
-EV.H = 720;
-EV.HORIZON = 408; // where sky hands over to land in the vista shots
+// Deterministic PRNG (mulberry32): the vale is identical on every load,
+// which is what makes the screenshot scenes reproducible.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-// Districts run west to east. `hue` paints the diorama map patch and the
-// banner colour in the HUD; `beacon` is the tower the quest lights.
-EV.DISTRICTS = [
-  { id: "sunharbor", name: "Sunharbor", hue: "#ffb347", deep: "#c96a1e",
-    beacon: "Sunharbor Beacon", landmark: "Harbor Lighthouse",
-    task: "Light the Sunharbor beacon" },
-  { id: "emberwood", name: "Emberwood", hue: "#58c472", deep: "#1e7a3c",
-    beacon: "Emberwood Beacon", landmark: "The Emberwood Giant",
-    task: "Light the Emberwood beacon" },
-  { id: "goldmarket", name: "Goldmarket", hue: "#ffd94d", deep: "#b8860b",
-    beacon: "Goldmarket Beacon", landmark: "Goldmarket Windmill",
-    task: "Light the Goldmarket beacon" },
-  { id: "frostpeak", name: "Frostpeak", hue: "#a8dcff", deep: "#3a7ca5",
-    beacon: "Frostpeak Beacon", landmark: "Frostpeak Keep",
-    task: "Light the Frostpeak beacon" },
-  { id: "crystal", name: "Crystal Lake", hue: "#4fe3d0", deep: "#0e7d74",
-    beacon: "Crystal Lake Beacon", landmark: "Crystal Falls",
-    task: "Light the Crystal Lake beacon" },
+const WORLD = {
+  name: 'Emberfall Vale',
+  seed: 20261224,
+  // Playable field in world units; the map and the game share it.
+  width: 2400,
+  height: 1500,
+  lake: { x: 1560, y: 900, rx: 520, ry: 300 },
+  coastY: 1180,
+};
+
+// The five districts, in quest order. x/y are world coordinates; the
+// beacon of each district is kindled in this sequence.
+const DISTRICTS = [
+  { id: 'sunharbor', name: 'Sunharbor', x: 420, y: 1080, hue: '#e8a13c',
+    blurb: 'Fishing town on the golden shore', houses: 26 },
+  { id: 'emberwood', name: 'Emberwood', x: 700, y: 640, hue: '#c85a2e',
+    blurb: 'Autumn forest and the old watchtower', houses: 14 },
+  { id: 'goldmarket', name: 'Goldmarket', x: 1180, y: 520, hue: '#d9b23a',
+    blurb: 'Trade crossroads under the castle cliff', houses: 32 },
+  { id: 'frostpeak', name: 'Frostpeak', x: 1760, y: 330, hue: '#7fb6d9',
+    blurb: 'Snow village below the high pass', houses: 12 },
+  { id: 'crystallake', name: 'Crystal Lake', x: 1560, y: 880, hue: '#2ec4b6',
+    blurb: 'Beacon isle in the turquoise lake', houses: 6 },
 ];
 
-// Landmarks placed in vista depth: x is screen-space at camera 0,
-// `depth` 0 = horizon, 1 = foreground. The map reuses the same order.
-EV.LANDMARKS = [
-  { kind: "lighthouse", name: "Harbor Lighthouse", x: 118, depth: 0.30 },
-  { kind: "gianttree", name: "Emberwood Giant", x: 300, depth: 0.42 },
-  { kind: "windmill", name: "Goldmarket Windmill", x: 905, depth: 0.38 },
-  { kind: "keep", name: "Frostpeak Keep", x: 1085, depth: 0.24 },
-  { kind: "falls", name: "Crystal Falls", x: 660, depth: 0.34 },
-  { kind: "bridge", name: "Lantern Bridge", x: 520, depth: 0.55 },
-  { kind: "volcano", name: "Mount Emberfall", x: 470, depth: 0.10 },
-  { kind: "observatory", name: "Star Observatory", x: 770, depth: 0.20 },
+// The golden road: a chain of waypoints the painter strokes as one
+// winding ribbon and the quest route follows from district to district.
+const ROAD = [
+  [300, 1240], [420, 1080], [520, 900], [640, 760], [700, 640],
+  [880, 560], [1040, 590], [1180, 520], [1360, 450], [1560, 400],
+  [1760, 330], [1660, 560], [1560, 760], [1560, 880],
 ];
 
-// Sun shards scattered along the golden route; collecting them is the
-// optional thread beside the beacon quest.
-EV.SHARDS = [];
-(function seedShards() {
-  let s = 20261224;
-  const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-  for (let i = 0; i < 40; i++) {
-    EV.SHARDS.push({ t: i / 40 + rnd() * 0.012, side: (rnd() - 0.5) * 2, got: false });
+// River from the Frostpeak falls, through Goldmarket, into Crystal Lake,
+// then out to the sea past Sunharbor.
+const RIVER = [
+  [1880, 180], [1760, 330], [1500, 470], [1280, 560], [1180, 640],
+  [1330, 760], [1480, 830], [1560, 900], [1240, 1080], [900, 1160],
+  [560, 1200], [300, 1300],
+];
+
+// Sun shards scattered along the road and the lakeshore: 18 to gather.
+const SHARDS = (() => {
+  const rnd = mulberry32(WORLD.seed ^ 0x5eed);
+  const out = [];
+  for (let i = 0; i < 18; i++) {
+    const seg = Math.floor(rnd() * (ROAD.length - 1));
+    const t = rnd();
+    const x = ROAD[seg][0] + (ROAD[seg + 1][0] - ROAD[seg][0]) * t + (rnd() - 0.5) * 190;
+    const y = ROAD[seg][1] + (ROAD[seg + 1][1] - ROAD[seg][1]) * t + (rnd() - 0.5) * 150;
+    out.push({ x: Math.round(x), y: Math.round(y), taken: false });
   }
+  return out;
 })();
 
-// Valley folk who wave from the roadside and name the next landmark.
-EV.FOLK = [
-  { name: "Mira the Ferryman", line: "The skiff crosses faster than boots." },
-  { name: "Old Bram", line: "Follow the gold route to the beacon." },
-  { name: "Sister Wren", line: "Five beacons, one valley, no shortcuts." },
-  { name: "Tomas of Goldmarket", line: "Shards sing near the water." },
+// Forest stands: seeded clusters the painter expands into individual
+// trees with per-tree size, tint and shape variation.
+const FORESTS = (() => {
+  const rnd = mulberry32(WORLD.seed ^ 0xf012);
+  const stands = [
+    { x: 620, y: 700, r: 300, kind: 'autumn', n: 90 },
+    { x: 980, y: 820, r: 260, kind: 'pine', n: 80 },
+    { x: 420, y: 420, r: 280, kind: 'pine', n: 85 },
+    { x: 2050, y: 620, r: 240, kind: 'pine', n: 70 },
+    { x: 900, y: 1180, r: 220, kind: 'round', n: 55 },
+    { x: 1300, y: 240, r: 260, kind: 'pine', n: 75 },
+  ];
+  const trees = [];
+  for (const s of stands) {
+    for (let i = 0; i < s.n; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const rad = Math.sqrt(rnd()) * s.r;
+      trees.push({
+        x: s.x + Math.cos(ang) * rad,
+        y: s.y + Math.sin(ang) * rad * 0.72,
+        s: 0.7 + rnd() * 0.9,
+        kind: s.kind,
+        tint: rnd(),
+        lean: (rnd() - 0.5) * 0.16,
+      });
+    }
+  }
+  trees.sort((a, b) => a.y - b.y);
+  return trees;
+})();
+
+// Quest script: one line per beacon, shown in the HUD tracker.
+const QUESTS = [
+  'Light the Sunharbor beacon — dawn starts at the shore',
+  'Light the Emberwood beacon — follow the golden road north',
+  'Light the Goldmarket beacon — beneath the castle cliff',
+  'Light the Frostpeak beacon — climb to the snow village',
+  'Light the Crystal Lake beacon — sail the Ember Skiff to the isle',
 ];
 
-EV.newState = function newState() {
-  return {
-    mode: "cover",          // cover | play | route | map | victory
-    cam: 0,                 // world scroll, px; parallax reads this
-    heroX: 430,             // screen-space anchor of the hero
-    heroLift: 0,            // bob while walking / sailing
-    aboard: false,          // true once the hero boards the Ember Skiff
-    beacons: 1,             // beacons already lit (quest progress)
-    shards: 0,
-    waypoint: null,         // {x} clicked destination, hero walks to it
-    time: 0,                // seconds, drives water, beams, birds
-    won: false,
-    message: "",
-    messageUntil: 0,
-  };
-};
+const CONTROLS_LINE =
+  'WASD / arrows walk   ·   E board / leave Ember Skiff   ·   Click waypoint   ·   M map   ·   Shift hurry   ·   R restart';
 
-// The quest line the HUD always shows: current task, never hidden.
-// The count is beacons already lit, matching the HUD pips one-for-one:
-// cover reads "2 of 5 lit" with two pips gold, the route "4 of 5 lit"
-// with four, so text and dots can never disagree.
-EV.questText = function questText(st) {
-  if (st.won) return "All five beacons lit — valley saved!";
-  const d = EV.DISTRICTS[Math.min(st.beacons, 4)];
-  return d.task + "  ·  " + st.beacons + " of 5 lit";
-};
+// Is a world point on the lake (where the skiff sails and feet get wet)?
+function onLake(x, y) {
+  const dx = (x - WORLD.lake.x) / WORLD.lake.rx;
+  const dy = (y - WORLD.lake.y) / WORLD.lake.ry;
+  return dx * dx + dy * dy < 1;
+}
 
-// Deterministic painter's RNG so every screenshot renders identically.
-EV.rng = function rng(seed) {
-  let s = seed >>> 0;
-  return function next() {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-};
+// Distance in "metres" for the quest tracker (world unit ≈ 0.42 m here,
+// tuned so cross-valley treks read as a few hundred metres).
+function metresBetween(ax, ay, bx, by) {
+  return Math.round(Math.hypot(bx - ax, by - ay) * 0.42);
+}
