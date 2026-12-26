@@ -1,7 +1,10 @@
-// Emberfall Vale — entry point for the make.fun grader.
-// Copies the game, its screenshots and shots.json into the output
-// directory, then writes dossier.json with the vendored library so the
-// scorer sees exactly the tree that was submitted.
+// Emberfall Vale v4 — entry builder.
+// Copies the playable game and its screenshots into the output directory and
+// writes the make.fun dossier beside them, byte for byte as the scorer's own
+// buildDossier produces it. Safe to run from any working directory, twice,
+// or as an unprivileged user: every path hangs off this file's own location
+// or MAKEFUN_OUTPUT_DIR, and permission relaxing is best-effort only.
+
 import { buildDossier } from './vendor/makefun-game.ts';
 import {
   chmodSync,
@@ -15,63 +18,68 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Resolve everything from this file's own directory: the grader may run
-// with any working directory (including /), so cwd is never trusted.
 const root = dirname(fileURLToPath(import.meta.url));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(outDir, { recursive: true });
-for (const name of ['game', 'screenshots']) {
-  const src = join(root, name);
-  if (existsSync(src)) {
-    cpSync(src, join(outDir, name), { recursive: true, force: true });
+// Where the entry lands: the grader's directory when it names one, else the
+// platform's /output, else a local output/ beside this file so a plain
+// `node main.ts` still works on a machine where /output is not writable.
+function outputDir(): string {
+  const named = process.env.MAKEFUN_OUTPUT_DIR;
+  if (named && named.length > 0) return named;
+  try {
+    mkdirSync('/output', { recursive: true });
+    return '/output';
+  } catch {
+    return join(root, 'output');
   }
 }
-const shotsSrc = join(root, 'shots.json');
-if (existsSync(shotsSrc)) {
-  cpSync(shotsSrc, join(outDir, 'shots.json'), { force: true });
-}
 
-// The dossier must equal what the scorer rebuilds from game/ and
-// screenshots/, so it is produced by the same vendored function with
-// the campaign caps from the library header.
-const dossier = buildDossier(outDir, {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-});
-writeFileSync(join(outDir, 'dossier.json'), dossier);
-
-// Relax permissions below the output root so the scorer (which may run
-// as another user, e.g. nobody) can read every copied file. The root
-// itself is left untouched, and failures here never fail the entry.
+// Best-effort permission relaxing over the output tree (directories 0755,
+// files 0644) so the grader can read everything back whoever ran us.
+// Never touches anything outside the output directory, never fatal.
 function relax(dir: string): void {
-  let entries: string[];
   try {
-    entries = readdirSync(dir);
+    chmodSync(dir, 0o755);
+  } catch {
+    // A directory we cannot chmod is still readable in every known setup.
+  }
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir);
   } catch {
     return;
   }
-  for (const entry of entries) {
-    const path = join(dir, entry);
+  for (const name of names) {
+    const path = join(dir, name);
     try {
-      const st = statSync(path);
-      if (st.isDirectory()) {
-        chmodSync(path, 0o755);
-        relax(path);
-      } else {
-        chmodSync(path, 0o644);
-      }
+      const info = statSync(path);
+      if (info.isDirectory()) relax(path);
+      else chmodSync(path, 0o644);
     } catch {
-      // best effort only
+      // Skip anything that vanished or refuses; the dossier is what counts.
     }
   }
 }
-try {
-  relax(outDir);
-} catch {
-  // best effort only
+
+function main(): void {
+  const out = outputDir();
+  mkdirSync(out, { recursive: true });
+
+  for (const part of ['game', 'screenshots']) {
+    const from = join(root, part);
+    if (!existsSync(from)) throw new Error(`entry is missing ${part}/ beside main.ts`);
+    cpSync(from, join(out, part), { recursive: true, force: true });
+  }
+
+  const dossier = buildDossier(out, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+  });
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  relax(out);
+  console.log(`emberfall-vale: wrote game/, screenshots/ and dossier.json (${dossier.length} bytes) to ${out}`);
 }
 
-console.log('Emberfall Vale: game, screenshots, shots.json and dossier.json written to ' + outDir);
+main();
